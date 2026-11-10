@@ -31,6 +31,12 @@ python evaluate.py --n 20
 # 4. Hybridization mechanisms (pruning, candidate-list 2-opt) for the runs of one size
 python -m experiments.mechanisms --n 50 --runs "graphconv_knn10_h64_s*"
 
+# 5. Edge metrics vs tour quality (Spearman), from the committed tables: results/edge_vs_tour.md, .csv
+python -m experiments.edge_vs_tour
+
+# 6. Thesis figures (vector PDF) from the committed tables: results/figures/
+python -m experiments.make_figures
+
 # Tests
 python -m pytest tests
 ```
