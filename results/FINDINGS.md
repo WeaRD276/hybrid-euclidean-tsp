@@ -123,7 +123,7 @@ This is the curve the thesis has to explain. The neural heatmap still helps gree
 greedy + 2-opt), but its margin over SoftDist + 2-opt is only about 0.1 points from n = 20 on,
 and finding 10 shows it is not significant.
 
-## 8. At n = 50 the complete-graph model collapses again; the kNN model does not (H1)
+## 8. At n = 50 the complete-graph model is unstable: its AP collapses in every seed, its tours in one (H1)
 
 | n = 50, GraphConv | AP | greedy gap % | + 2-opt gap % | train time |
 | --- | ---: | ---: | ---: | ---: |
@@ -131,11 +131,20 @@ and finding 10 shows it is not significant.
 | complete graph | 0.66 | 13.53 ± 2.44 | 2.45 ± 0.29 | ~33 min |
 | kNN, k = 10 | 0.76 | 12.72 ± 0.18 | 2.31 ± 0.03 | ~6 min |
 
-With the same budget, the complete-graph model is back at "distance only" on edge metrics
-and is unstable across seeds, while the kNN model trains well and is five times cheaper.
-So the complete graph does matter once n grows, even though it did not at n = 20
-(finding 4). It is not yet clear whether this is the sum-aggregation effect or just a
-larger budget being needed again (finding 1). A longer complete-graph run at n = 50 would
+With the same budget, all three complete-graph seeds have an AP barely above distance only
+(0.656, 0.665 and 0.660 against 0.655), so on edge metrics the model looks collapsed. In
+tour terms only seed 0 is: it removes 0.8% of the greedy gap. Seeds 1 and 2 remove 34.3% and
+26.5%, the two largest shares at n = 50 (the kNN seeds remove 23.8% to 26.1%), and their
+greedy gaps of 11.19% and 12.51% are lower than every kNN seed's (12.58% to 12.98%). Their
+length ratios (0.80 and 0.74 against 0.70 for distance only) show that they learned
+something AP does not capture (finding 13).
+
+What remains true: the complete-graph model is unstable across seeds (greedy gap
+13.53 ± 2.44 against 12.72 ± 0.18), and it is about five times slower to train, while the
+kNN model trains reliably. So the graph type matters once n grows, for stability, even
+though it did not at n = 20 (finding 4). It is still open whether a longer complete-graph
+run would stabilise it, as more training did at n = 20 (finding 1), or whether the sum
+aggregation over 49 neighbours is the cause. A longer complete-graph run at n = 50 would
 separate the two.
 
 ## 9. Edge metrics rank the heatmaps differently from tour quality (RQ3)
@@ -143,7 +152,8 @@ separate the two.
 At n = 50 and n = 100 the kNN-rank heatmap has a higher AP than GraphConv (0.79 vs 0.76 and
 0.80 vs 0.74), yet GraphConv gives clearly shorter greedy tours (12.72% vs 14.88% and
 14.83% vs 16.12%). Together with finding 4, this is direct evidence that a better edge
-classifier is not automatically a better guide for greedy.
+classifier is not automatically a better guide for greedy. Finding 13 tests this over all
+heatmaps and sizes with rank correlations.
 
 # Hybridization mechanisms
 
@@ -192,3 +202,44 @@ Letting greedy take only each node's top-k heatmap edges first (k = 2, 3, 5), wi
 as a fallback, stays within 0.3 points of the fused greedy at every size. k = 2 is slightly
 worse, and the largest improvement is 0.23 points (SoftDist, n = 50, k = 5). Fused greedy
 with a large λ already takes edges in heatmap order, so pruning changes almost nothing.
+
+# Edge accuracy vs tour quality
+
+Script: `experiments/edge_vs_tour.py`; tables: `edge_vs_tour.md`; per-run values:
+`edge_vs_tour.csv`; figure: `figures/edge_vs_tour_scatter.pdf`. One point per heatmap
+(kNN rank, SoftDist and every neural run, each seed a point: 50 in all). The gain is the
+share of the greedy gap a heatmap removes (or of the greedy + 2-opt gap, after 2-opt), and
+ρ is Spearman's rank correlation between an edge metric and that gain.
+
+## 13. Edge metrics separate collapsed models from working ones, but do not rank the working ones (RQ3)
+
+| ρ with the share of the greedy gap removed | AP | R@5 | length ratio |
+| --- | ---: | ---: | ---: |
+| pooled over n, raw values (N = 50) | +0.75 | +0.94 | +0.87 |
+| pooled over n, ranked within n (N = 50) | +0.43 | +0.75 | +0.72 |
+| n = 20, all heatmaps (N = 26) | +0.65 | +0.88 | +0.80 |
+| n = 20, neural runs that did not collapse (N = 18) | +0.17 (p = 0.5) | +0.63 (p = 0.005) | +0.40 (p = 0.1) |
+
+Pooled over sizes, every edge metric correlates strongly with the gain, but that is mostly
+the effect of n: at n = 10 the trained models have both much higher edge metrics and much
+larger gains than at n = 100 (finding 7). Ranking each column within its own size first
+lowers AP's correlation from +0.75 to +0.43; R@5 (+0.94 to +0.75) and the length ratio
+(+0.87 to +0.72) hold up better.
+
+Within a size, the link comes from the collapsed runs. At n = 20 AP correlates with the
+greedy gain at +0.65 over all 26 heatmaps, but the six collapsed runs (GAT on the complete
+graph, and GraphConv with 500 training graphs and 30 epochs; findings 1 and 5) sit at
+AP ≈ 0.65 and remove at most 3.2% of the gap, and they carry that correlation. Among the 18
+neural runs that did not collapse, AP no longer predicts the gain (+0.17, p = 0.5), while
+R@5 still does (+0.63, p = 0.005). In that subset no metric predicts the gain after 2-opt
+(|ρ| ≤ 0.37, p ≥ 0.13), which fits finding 10.
+
+At n = 50 and n = 100 the AP correlation is negative (−0.21 and −0.90), but it rests on 8
+and 5 points and cannot be relied on; it reflects kNN rank (the highest AP, a small gain)
+and the complete-graph seeds of finding 8. Seeds of one configuration are not independent,
+so every p-value here is optimistic.
+
+For RQ3: edge metrics mostly tell a model that learned only edge length from one that
+learned more (AP misses even that at n = 50, finding 8), but they do not tell which working
+heatmap guides greedy best, so choosing a model needs tour evaluation. Of the metrics, R@5
+and the length ratio follow the tours more closely than AP.
