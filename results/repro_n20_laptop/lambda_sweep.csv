@@ -1,0 +1,79 @@
+heatmap,mode,lambda,val_gap_pct
+kNN rank (no learning),raw,0.0,12.67137705547786
+kNN rank (no learning),raw,0.01,12.651628314547022
+kNN rank (no learning),raw,0.02,12.648894155927414
+kNN rank (no learning),raw,0.05,12.38764086756855
+kNN rank (no learning),raw,0.1,12.130550649999753
+kNN rank (no learning),raw,0.25,11.757419219268678
+kNN rank (no learning),raw,0.5,11.208351979444327
+kNN rank (no learning),raw,0.75,11.22362608371689
+kNN rank (no learning),raw,1.0,11.076066967210915
+kNN rank (no learning),raw,1.5,10.917352279113075
+kNN rank (no learning),raw,2.0,10.80561203047436
+kNN rank (no learning),raw,5.0,10.71387375472422
+kNN rank (no learning),raw,10.0,10.704614015220516
+kNN rank (no learning),raw,50.0,10.623455498378421
+kNN rank (no learning),raw,1000.0,10.583651301655195
+kNN rank (no learning),norm,0.0,12.67137705547786
+kNN rank (no learning),norm,0.1,12.671034397538637
+kNN rank (no learning),norm,0.25,12.542033908385678
+kNN rank (no learning),norm,0.5,12.2376547602538
+kNN rank (no learning),norm,1.0,12.039634115854952
+kNN rank (no learning),norm,2.0,11.706655853351124
+kNN rank (no learning),norm,4.0,11.28936472635077
+kNN rank (no learning),norm,8.0,11.160703243506603
+kNN rank (no learning),norm,16.0,10.803581831214208
+kNN rank (no learning),norm,32.0,10.738785357052725
+kNN rank (no learning),norm,128.0,10.666706830497075
+SoftDist (no learning),raw,0.0,12.67137705547786
+SoftDist (no learning),raw,0.01,12.627677620383993
+SoftDist (no learning),raw,0.02,12.594263570536238
+SoftDist (no learning),raw,0.05,12.460833705439324
+SoftDist (no learning),raw,0.1,12.30295949554643
+SoftDist (no learning),raw,0.25,12.0261709524783
+SoftDist (no learning),raw,0.5,11.648542459292312
+SoftDist (no learning),raw,0.75,11.456729871371987
+SoftDist (no learning),raw,1.0,11.189759951936827
+SoftDist (no learning),raw,1.5,10.797114227794555
+SoftDist (no learning),raw,2.0,10.514542181099209
+SoftDist (no learning),raw,5.0,9.994969531153714
+SoftDist (no learning),raw,10.0,9.658766323243597
+SoftDist (no learning),raw,50.0,9.270817228228
+SoftDist (no learning),raw,1000.0,9.237518450987558
+SoftDist (no learning),norm,0.0,12.67137705547786
+SoftDist (no learning),norm,0.1,12.624341664395994
+SoftDist (no learning),norm,0.25,12.598406834110666
+SoftDist (no learning),norm,0.5,12.423502069673289
+SoftDist (no learning),norm,1.0,12.286217561737907
+SoftDist (no learning),norm,2.0,12.043385450770831
+SoftDist (no learning),norm,4.0,11.666127958454249
+SoftDist (no learning),norm,8.0,11.238013224694559
+SoftDist (no learning),norm,16.0,10.47986964689591
+SoftDist (no learning),norm,32.0,10.071831292369472
+SoftDist (no learning),norm,128.0,9.562926058111934
+n20_graphconv_complete_h64_s0,raw,0.0,12.67137705547786
+n20_graphconv_complete_h64_s0,raw,0.01,12.463760782285878
+n20_graphconv_complete_h64_s0,raw,0.02,12.218851319306424
+n20_graphconv_complete_h64_s0,raw,0.05,11.565742075715686
+n20_graphconv_complete_h64_s0,raw,0.1,10.687061429281492
+n20_graphconv_complete_h64_s0,raw,0.25,9.30704994456919
+n20_graphconv_complete_h64_s0,raw,0.5,8.236915899129919
+n20_graphconv_complete_h64_s0,raw,0.75,7.590903339763828
+n20_graphconv_complete_h64_s0,raw,1.0,7.221406819892802
+n20_graphconv_complete_h64_s0,raw,1.5,6.926570501823229
+n20_graphconv_complete_h64_s0,raw,2.0,6.690605353068142
+n20_graphconv_complete_h64_s0,raw,5.0,6.44095015191644
+n20_graphconv_complete_h64_s0,raw,10.0,6.538447447080026
+n20_graphconv_complete_h64_s0,raw,50.0,6.461579923005622
+n20_graphconv_complete_h64_s0,raw,1000.0,6.453742480254472
+n20_graphconv_complete_h64_s0,norm,0.0,12.67137705547786
+n20_graphconv_complete_h64_s0,norm,0.1,12.414861848626261
+n20_graphconv_complete_h64_s0,norm,0.25,12.013198311251527
+n20_graphconv_complete_h64_s0,norm,0.5,11.221014145066878
+n20_graphconv_complete_h64_s0,norm,1.0,10.50093722361633
+n20_graphconv_complete_h64_s0,norm,2.0,9.351994338894853
+n20_graphconv_complete_h64_s0,norm,4.0,8.30638401393565
+n20_graphconv_complete_h64_s0,norm,8.0,7.208572089450677
+n20_graphconv_complete_h64_s0,norm,16.0,6.677125529541221
+n20_graphconv_complete_h64_s0,norm,32.0,6.522476404416786
+n20_graphconv_complete_h64_s0,norm,128.0,6.500578730711819
