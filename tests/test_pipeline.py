@@ -1,12 +1,14 @@
 import numpy as np
 import pytest
+import torch
 
-from data.graphs import build_graph, knn_mask, tour_adjacency
+from data.graphs import FEATURE_DIMS, build_graph, knn_mask, neighbour_ranks, tour_adjacency
 from data.solvers import distance_matrix, solve_held_karp, solve_lkh, tour_length
 from heuristics.classical import farthest_insertion, greedy_edge, nearest_neighbour, two_opt
 from heuristics.greedy_tour import greedy_tour
 from heuristics.scores import fused_score, knn_rank_heatmap, prob_matrix
 from data.graph_builder import TSPGraphData
+from train import build_model, config_label, predict_heatmaps, run_name
 
 
 def instance(n, seed=0):
@@ -88,3 +90,75 @@ def test_candidate_two_opt():
         assert tour_length(dist, restricted) <= tour_length(dist, start) + 1e-12
         everything = two_opt(dist, start, candidates=np.ones((30, 30), dtype=bool))
         assert tour_length(dist, everything) == pytest.approx(tour_length(dist, full))
+
+
+# ---------------- feature sets, GINE and size generalisation ----------------
+
+def _features(points, name):
+    data = build_graph(points, np.arange(len(points)), "knn", 5, name)
+    return data.x.numpy(), data.edge_attr.numpy()
+
+
+@pytest.mark.parametrize("name", sorted(FEATURE_DIMS))
+def test_feature_set_sizes(name):
+    points, _ = instance(15, 1)
+    x, edge_attr = _features(points, name)
+    assert (x.shape[1], edge_attr.shape[1]) == FEATURE_DIMS[name]
+    assert np.isfinite(x).all() and np.isfinite(edge_attr).all()
+
+
+def test_feature_sets_are_invariant_as_documented():
+    points, _ = instance(15, 2)
+    angle = 0.7
+    rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    moved = {"shift": points + [3.0, -1.0], "scale": 2.5 * points, "rotate": points @ rotation.T}
+    unchanged = {
+        "raw": set(),
+        "scaled": set(),
+        "rel_noranks": {"shift", "scale"},
+        "rel": {"shift", "scale"},
+        "inv": {"shift", "scale", "rotate"},
+    }
+    for name, expected in unchanged.items():
+        x, edge_attr = _features(points, name)
+        for move, new_points in moved.items():
+            new_x, new_edge_attr = _features(new_points, name)
+            same = np.allclose(x, new_x, atol=1e-4) and np.allclose(edge_attr, new_edge_attr, atol=1e-4)
+            assert same == (move in expected), (name, move)
+
+    # "scaled" keeps the coordinates, but its edge features do not depend on the scale
+    assert np.allclose(_features(points, "scaled")[1], _features(moved["scale"], "scaled")[1], atol=1e-4)
+
+
+def test_neighbour_ranks_match_knn_rank_heatmap():
+    _, dist = instance(12, 5)
+    rank = neighbour_ranks(dist)
+    assert sorted(rank[0, 1:].tolist()) == list(range(1, 12))
+    heat = (1.0 / rank + 1.0 / rank.T) / 2.0
+    np.fill_diagonal(heat, 0.0)
+    assert np.allclose(heat, knn_rank_heatmap(dist))
+
+
+def test_run_names_keep_the_old_form_for_raw_features():
+    from argparse import Namespace
+
+    args = Namespace(n=20, model="gine", graph="knn", k=10, features="raw", hidden=64,
+                     train_size=None, epochs=30, seed=1)
+    assert run_name(args) == "n20_gine_knn10_h64_s1"
+    assert config_label(args) == "gine, kNN k=10"
+    args.features = "rel"
+    assert run_name(args) == "n20_gine_knn10_rel_h64_s1"
+    assert config_label(args) == "gine, kNN k=10, rel features"
+
+
+@pytest.mark.parametrize("model", ["graphconv", "gine", "gatv2e"])
+def test_a_model_runs_on_other_sizes(model):
+    """The weights do not depend on n, which is what size generalisation relies on."""
+    torch.manual_seed(0)
+    net = build_model(model, "rel", hidden=16)
+    for n in (12, 30):
+        graphs = [build_graph(instance(n, seed)[0], np.arange(n), "knn", 5, "rel") for seed in range(3)]
+        heats = predict_heatmaps(net, graphs, n)
+        assert heats.shape == (3, n, n)
+        assert np.allclose(heats, heats.transpose(0, 2, 1))
+        assert heats.min() >= 0.0 and heats.max() <= 1.0

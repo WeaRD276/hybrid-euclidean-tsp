@@ -3,6 +3,7 @@ Train an edge classifier and save its heatmaps for evaluation.
 
 Example:
     python train.py --n 20 --model graphconv --graph knn --k 10 --seed 0
+    python train.py --n 100 --model gine --graph knn --k 10 --features rel --seed 0
 
 Writes outputs/runs/<name>/ with config.json, history.csv, model.pt and
 heatmaps.npz (dense symmetric edge probabilities for the val and test splits).
@@ -20,18 +21,20 @@ import torch.nn as nn
 from torch_geometric.loader import DataLoader
 
 from config import OUTPUTS_DIR
-from data.graphs import build_graphs, tour_adjacency
+from data.graphs import FEATURE_DIMS, build_graphs, tour_adjacency
 from data.instances import load_split
 from data.solvers import distance_matrix
 from experiments.metrics import average_precision, edge_scores_and_labels
 from heuristics.scores import prob_matrix
 from models.edge_gnn import EdgeGNN
 from models.gat_edge_gnn import GATEdgeGNN, GATv2EdgeGNN
+from models.gine_edge_gnn import GINEEdgeGNN
 
 MODELS = {
     "graphconv": EdgeGNN,
     "gat": GATEdgeGNN,
     "gatv2e": GATv2EdgeGNN,
+    "gine": GINEEdgeGNN,
 }
 
 RUNS_DIR = OUTPUTS_DIR / "runs"
@@ -39,16 +42,23 @@ RUNS_DIR = OUTPUTS_DIR / "runs"
 
 def run_name(args) -> str:
     graph = f"knn{args.k}" if args.graph == "knn" else "complete"
+    features = f"_{args.features}" if args.features != "raw" else ""
     size = f"_t{args.train_size}" if args.train_size else ""
     epochs = f"_e{args.epochs}" if args.epochs != 30 else ""
-    return f"n{args.n}_{args.model}_{graph}_h{args.hidden}{size}{epochs}_s{args.seed}"
+    return f"n{args.n}_{args.model}_{graph}{features}_h{args.hidden}{size}{epochs}_s{args.seed}"
 
 
 def config_label(args) -> str:
     graph = f"kNN k={args.k}" if args.graph == "knn" else "complete"
+    features = f", {args.features} features" if args.features != "raw" else ""
     size = f", {args.train_size} train" if args.train_size else ""
     epochs = f", {args.epochs} epochs" if args.epochs != 30 else ""
-    return f"{args.model}, {graph}{size}{epochs}"
+    return f"{args.model}, {graph}{features}{size}{epochs}"
+
+
+def build_model(model: str, features: str = "raw", hidden: int = 64) -> nn.Module:
+    node_dim, edge_dim = FEATURE_DIMS[features]
+    return MODELS[model](node_in_dim=node_dim, edge_in_dim=edge_dim, hidden_dim=hidden)
 
 
 @torch.no_grad()
@@ -78,6 +88,8 @@ def main() -> None:
     parser.add_argument("--model", choices=sorted(MODELS), default="graphconv")
     parser.add_argument("--graph", choices=["complete", "knn"], default="complete")
     parser.add_argument("--k", type=int, default=None)
+    parser.add_argument("--features", choices=sorted(FEATURE_DIMS), default="raw",
+                        help="node and edge feature set, see data/graphs.py")
     parser.add_argument("--hidden", type=int, default=64)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -97,14 +109,14 @@ def main() -> None:
     splits = {s: load_split(args.n, s) for s in ("train", "val", "test")}
     if args.train_size:
         splits["train"] = {key: v[: args.train_size] for key, v in splits["train"].items()}
-    graphs = {s: build_graphs(splits[s], args.graph, args.k) for s in splits}
+    graphs = {s: build_graphs(splits[s], args.graph, args.k, args.features) for s in splits}
 
     # Class balance depends on the graph type, so pos_weight is taken from the data.
     y = torch.cat([g.y for g in graphs["train"]])
     pos_weight = (y.numel() - y.sum()) / y.sum()
     loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
-    model = MODELS[args.model](hidden_dim=args.hidden)
+    model = build_model(args.model, args.features, args.hidden)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     loader = DataLoader(graphs["train"], batch_size=args.batch_size, shuffle=True)
 
