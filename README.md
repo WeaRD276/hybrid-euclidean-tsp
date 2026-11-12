@@ -37,6 +37,13 @@ python -m experiments.edge_vs_tour
 # 6. Thesis figures (vector PDF) from the committed tables: results/figures/
 python -m experiments.make_figures
 
+# 7. Other input features and the edge-aware model (GINE); tables go to results/features/n_<N>/
+python train.py --n 100 --model gine --graph knn --k 10 --features rel --seed 0
+python evaluate.py --n 100 --runs "g[ri]*_knn10*" --out results/features/n_100
+
+# 8. Generalisation across sizes: every run trained at one size is tested at all of them
+python -m experiments.generalization --sizes 20 50 100 --runs "g[ri]*_knn10*" --workers 4
+
 # Tests
 python -m pytest tests
 ```
@@ -54,3 +61,22 @@ Score modes for the hybrid greedy (`heuristics/scores.py`):
 - `norm`: `d / mean_nn_dist − λ·p`, so λ means the same thing at every n.
 
 p(u,v) and p(v,u) are averaged before scoring.
+
+Feature sets (`--features`, defined in `data/graphs.py`; s is the instance's mean
+nearest-neighbour distance):
+
+| name | node features | edge features | does not change under |
+| --- | --- | --- | --- |
+| `raw` (default) | x, y | dx, dy, d | |
+| `scaled` | x, y | dx/s, dy/s, d/s | rescaling (edge features only) |
+| `rel_noranks` | distances to the 3 nearest neighbours, / s | dx/s, dy/s, d/s | shift, rescaling |
+| `rel` | as above | dx/s, dy/s, d/s, 1/rank_i(j), 1/rank_j(i) | shift, rescaling |
+| `inv` | as above | d/s, 1/rank_i(j), 1/rank_j(i) | shift, rescaling, rotation, reflection |
+
+Models (`--model`): `graphconv` and `gat` use the edge features only in the final edge MLP;
+`gatv2e` and `gine` also use them in every message-passing layer.
+
+A finished run is the folder `outputs/runs/<name>/` with `config.json`, `history.csv`,
+`model.pt` and `heatmaps.npz`. Only `config.json` and `model.pt` are needed to evaluate it:
+`evaluate.py` rebuilds a missing `heatmaps.npz` from the model, and
+`experiments/generalization.py` applies the model to the other sizes.

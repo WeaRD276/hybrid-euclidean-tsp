@@ -8,6 +8,7 @@ Compares, on the test split:
   * classical heuristics: nearest neighbour, greedy edge, farthest insertion, (+ 2-opt)
   * hybrid greedy with non-learned heatmaps (kNN rank, SoftDist)
   * hybrid greedy with every trained run in outputs/runs/n<N>_*
+    (a run copied without its heatmaps.npz gets it rebuilt from model.pt)
 For each heatmap, the fusion weight lambda and the score mode (raw / norm) are chosen
 on the validation split and then applied once to the test split.
 
@@ -23,9 +24,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
+import torch
 
 from config import OUTPUTS_DIR, PROJECT_ROOT
-from data.graphs import tour_adjacency
+from data.graphs import build_graphs, tour_adjacency
 from data.instances import load_split
 from data.solvers import distance_matrix, tour_length
 from experiments.metrics import (
@@ -41,6 +43,9 @@ from experiments.metrics import (
 )
 from heuristics.classical import farthest_insertion, greedy_edge, nearest_neighbour, two_opt
 from heuristics.scores import fused_score, knn_rank_heatmap, softdist_heatmap
+from train import build_model, predict_heatmaps
+
+RUNS_DIR = OUTPUTS_DIR / "runs"
 
 LAMBDAS = {
     "raw": [0.0, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 5.0, 10.0, 50.0, 1000.0],
@@ -82,14 +87,43 @@ def tune_lambda(val: Split, heats, label: str, sweep_rows: list) -> tuple[str, f
     return best
 
 
+def run_heatmaps(config: dict, n: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Validation and test heatmaps of a finished run for instances of size n (default: its own size).
+
+    At its own size these are the heatmaps saved by train.py; if the run was copied without
+    them, they are rebuilt from model.pt and saved. At another size the trained model is
+    applied to that size's instances, built with the run's own graph type, k and feature set.
+    """
+    n = n or config["n"]
+    saved = RUNS_DIR / config["name"] / "heatmaps.npz"
+    if n == config["n"] and saved.exists():
+        with np.load(saved) as f:
+            return f["val"], f["test"]
+
+    features = config.get("features", "raw")
+    model = build_model(config["model"], features, config["hidden"])
+    model.load_state_dict(torch.load(RUNS_DIR / config["name"] / "model.pt"))
+    val, test = (
+        predict_heatmaps(model, build_graphs(load_split(n, split), config["graph"], config["k"], features), n)
+        .astype(np.float32)
+        for split in ("val", "test")
+    )
+    if n == config["n"]:
+        np.savez_compressed(saved, val=val, test=test)
+    return val, test
+
+
 def load_runs(n: int, pattern: str) -> list[dict]:
     runs = []
-    for run_dir in sorted((OUTPUTS_DIR / "runs").glob(f"n{n}_{pattern}")):
-        if not (run_dir / "heatmaps.npz").exists():
+    for run_dir in sorted(RUNS_DIR.glob(f"n{n}_{pattern}")):
+        # config.json is written last, so an interrupted run has none
+        if not (run_dir / "config.json").exists():
+            continue
+        if not ((run_dir / "heatmaps.npz").exists() or (run_dir / "model.pt").exists()):
             continue
         config = json.loads((run_dir / "config.json").read_text())
-        with np.load(run_dir / "heatmaps.npz") as f:
-            config["val_heats"], config["test_heats"] = f["val"], f["test"]
+        config["val_heats"], config["test_heats"] = run_heatmaps(config)
         runs.append(config)
     return runs
 

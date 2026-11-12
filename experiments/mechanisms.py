@@ -5,7 +5,7 @@ Example:
     python -m experiments.mechanisms --n 50 --runs "graphconv_knn10_h64_s*"
 
 For every heatmap (distance kNN, kNN rank, SoftDist, each neural run) and on the test split:
-  fused greedy        greedy on d - λ·p, λ and mode from results/n_<N>/lambda_sweep.csv
+  fused greedy        greedy on d - λ·p, λ and mode from lambda_sweep.csv in the output folder
   pruned greedy (k)   fused greedy where only each node's top-k heatmap edges may be taken
                       first; every other edge comes after them, ordered by distance
   2-opt cand (k)      neighbour-list 2-opt from the plain greedy tour, using only moves that
@@ -13,7 +13,8 @@ For every heatmap (distance kNN, kNN rank, SoftDist, each neural run) and on the
   fused + full 2-opt  ordinary 2-opt from the fused greedy tour
   fused + 2-opt cand  the same neighbour-list 2-opt starting from the fused greedy tour
 
-Writes results/n_<N>/mechanisms.md and mechanisms.csv.
+Writes mechanisms.md and mechanisms.csv to results/n_<N>/, or to --out (the folder that
+evaluate.py wrote the runs' lambda_sweep.csv to).
 """
 from __future__ import annotations
 
@@ -54,9 +55,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, required=True)
     parser.add_argument("--runs", default="*", help="glob for run names after the n<N>_ prefix")
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
 
-    out_dir = PROJECT_ROOT / "results" / f"n_{args.n}"
+    out_dir = args.out or PROJECT_ROOT / "results" / f"n_{args.n}"
     sweep_path = out_dir / "lambda_sweep.csv"
     test = Split(args.n, "test")
     dists = test.dists

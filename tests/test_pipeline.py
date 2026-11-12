@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import torch
@@ -8,6 +10,7 @@ from heuristics.classical import farthest_insertion, greedy_edge, nearest_neighb
 from heuristics.greedy_tour import greedy_tour
 from heuristics.scores import fused_score, knn_rank_heatmap, prob_matrix
 from data.graph_builder import TSPGraphData
+from experiments.generalization import tour_composition
 from train import build_model, config_label, predict_heatmaps, run_name
 
 
@@ -162,3 +165,25 @@ def test_a_model_runs_on_other_sizes(model):
         assert heats.shape == (3, n, n)
         assert np.allclose(heats, heats.transpose(0, 2, 1))
         assert heats.min() >= 0.0 and heats.max() <= 1.0
+
+
+def test_tour_composition_adds_up_to_the_gap():
+    dists, adjs, tours, gaps = [], [], [], []
+    for seed in range(10):
+        points, dist = instance(30, seed)
+        reference, tour = solve_lkh(points), nearest_neighbour(dist)
+        dists.append(dist)
+        adjs.append(tour_adjacency(reference))
+        tours.append(tour)
+        gaps.append(100.0 * (tour_length(dist, tour) / tour_length(dist, reference) - 1.0))
+    split = SimpleNamespace(dists=dists, adjs=adjs)
+
+    parts = tour_composition(split, tours, longest=30)  # every other edge counted: the whole gap
+    assert parts["longest_gap"] == pytest.approx(np.mean(gaps))
+    assert 0.0 < parts["optimal_edges"] < 100.0 and parts["other_length"] > parts["left_out"]
+    # the three longest of the other edges carry more than an even share of the gap
+    assert tour_composition(split, tours, longest=3)["longest_gap"] > 3 / 30 * np.mean(gaps)
+
+    same = tour_composition(split, [solve_lkh(instance(30, seed)[0]) for seed in range(10)])
+    assert same["optimal_edges"] == pytest.approx(100.0) and same["longest_gap"] == 0.0
+
