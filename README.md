@@ -40,8 +40,10 @@ python -m experiments.make_figures
 # 7. Other input features and the edge-aware model (GINE); tables go to results/features/n_<N>/
 python train.py --n 100 --model gine --graph knn --k 10 --features rel --seed 0
 python evaluate.py --n 100 --runs "g[ri]*_knn10*" --out results/features/n_100
+python -m experiments.mechanisms --n 100 --runs "gine_knn10_rel_h64_s*" --out results/features/n_100
 
-# 8. Generalisation across sizes: every run trained at one size is tested at all of them
+# 8. Generalisation across sizes: every run trained at one size is tested at all of them;
+#    tables go to results/generalization/
 python -m experiments.generalization --sizes 20 50 100 --runs "g[ri]*_knn10*" --workers 4
 
 # Tests
