@@ -95,6 +95,25 @@ def test_candidate_two_opt():
         assert tour_length(dist, everything) == pytest.approx(tour_length(dist, full))
 
 
+
+def test_candidate_only_two_opt_matches_masked_two_opt():
+    from heuristics.classical import candidate_mask, two_opt_candidates
+
+    for n, k, seed in [(12, 2, 0), (30, 3, 1), (50, 5, 2), (60, 8, 3)]:
+        points, dist = instance(n, seed)
+        start = greedy_edge(dist)
+        for heat in (knn_rank_heatmap(dist), np.random.default_rng(seed).random((n, n))):
+            cands = candidate_mask(heat, k)
+            masked, sparse = {}, {}
+            expected = two_opt(dist, start, candidates=cands, stats=masked)
+            assert np.array_equal(two_opt_candidates(dist, start, cands, stats=sparse), expected)
+            assert sparse["moves"] == masked["moves"]
+            assert sparse["evaluated"] < masked["evaluated"]
+    # with every pair a candidate the search is plain 2-opt
+    _, dist = instance(25, 4)
+    start = greedy_edge(dist)
+    assert np.array_equal(two_opt_candidates(dist, start, np.ones((25, 25), dtype=bool)), two_opt(dist, start))
+
 # ---------------- feature sets, GINE and size generalisation ----------------
 
 def _features(points, name):
