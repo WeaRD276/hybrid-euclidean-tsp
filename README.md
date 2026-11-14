@@ -46,6 +46,10 @@ python -m experiments.mechanisms --n 100 --runs "gine_knn10_rel_h64_s*" --out re
 #    tables go to results/generalization/
 python -m experiments.generalization --sizes 20 50 100 --runs "g[ri]*_knn10*" --workers 4
 
+# 9. Running time of every step on one CPU thread (needs the runs and the cache of step 8);
+#    tables go to results/timing/
+python -m experiments.timing --sizes 20 50 100 --instances 200 --train-epoch
+
 # Tests
 python -m pytest tests
 ```

@@ -520,8 +520,8 @@ lists also help when 2-opt starts from the fused greedy tour: at n = 100 and k =
 3.92% with the GINE lists against 4.72% with SoftDist lists.
 
 Full 2-opt is still better than any of these lists (at n = 100, 3.53% from the plain greedy
-tour and 2.96% from the fused one), so short lists are a way to save time, and the time
-saved was not measured here.
+tour and 2.96% from the fused one), so short lists are a way to save time. Finding 21
+measures how much.
 
 ## What findings 14 to 20 change for the research questions
 
@@ -537,3 +537,65 @@ saved was not measured here.
 - **RQ3, whether edge metrics predict tour quality.** For greedy tours they do at n = 20 and
   do not at n = 50 and n = 100 (finding 15), because they count all edges alike while the
   gap sits in a few of them (finding 17). For candidate lists R@k is the metric that matters.
+
+## 21. At n ≤ 100 the network costs about as much as greedy, and 2-opt does not win it back (RQ2)
+
+Running time per instance on one thread of an Intel Xeon at 2.1 GHz, over the first 200
+test instances of each size, each solved three times with the fastest time kept
+(`timing/results.md`, script `experiments/timing.py`). The heuristics, 2-opt and the model
+are Python, NumPy and PyTorch code and LKH is C, so only times within the Python part
+compare directly. The gaps are over these 200 instances and differ slightly from the tables
+above.
+
+| ms per instance | n = 20 | n = 50 | n = 100 |
+| --- | ---: | ---: | ---: |
+| greedy edge | 0.08 | 0.40 | 1.67 |
+| full 2-opt from the greedy tour | 0.10 | 0.36 | 2.83 |
+| SoftDist heatmap | 0.02 | 0.03 | 0.10 |
+| GINE, rel: graph and features | 0.17 | 0.26 | 0.88 |
+| GINE, rel: forward pass and dense heatmap | 0.34 | 0.63 | 1.15 |
+| LKH, 10 runs (the reference solver, C code) | 2.5 | 40 | 292 |
+
+The model costs 0.4 to 0.6 ms at n = 20, 0.7 to 0.9 ms at n = 50 and 1.8 to 2.1 ms at
+n = 100 (GraphConv raw, GINE rel and GINE inv alike, graph building included). Greedy edge
+sorts all n(n − 1)/2 pairs, while the model works on the kNN graph (about 12n directed
+edges at n = 100), so the model's cost grows more slowly: from 5 to 7 times that of greedy at n = 20 to
+about twice at n = 50 and 1.1 to 1.2 times at n = 100.
+
+A better start shortens 2-opt: from the learned greedy tours it makes 38% to 45% fewer moves
+at n = 20 and 12% to 19% fewer at n = 100. That saves 0.03 ms at n = 20 and 0.4 to 1.1 ms at
+n = 100, less than the model costs at every size. Whole pipelines at n = 100, the distance
+matrix included:
+
+| pipeline at n = 100 | ms per instance | gap % | 2-opt moves | moves evaluated |
+| --- | ---: | ---: | ---: | ---: |
+| greedy, full 2-opt | 4.77 | 3.46 | 15.2 | 78,764 |
+| SoftDist, fused greedy, full 2-opt | 4.23 | 2.88 | 14.4 | 74,472 |
+| GINE rel, fused greedy, full 2-opt | 5.82 | 3.00 | 12.3 | 64,456 |
+| GINE inv, fused greedy, full 2-opt | 5.92 | 2.49 | 12.9 | 67,585 |
+| greedy, 2-opt with the 5 nearest neighbours as candidates | 3.16 | 5.38 | 15.5 | 6,888 |
+| greedy, 2-opt with the 5 best GINE rel candidates (model included) | 4.87 | 4.26 | 15.6 | 6,387 |
+
+So the network buys shorter tours, not time. With inv features it is 1.0 point below greedy
++ 2-opt and 0.4 below SoftDist (finding 19) for 1.7 ms more than the SoftDist pipeline.
+That one is the fastest of the pipelines with full 2-opt, because its heatmap is nearly
+free and its tours also need fewer 2-opt moves.
+
+Candidate lists cut the number of moves 2-opt evaluates at n = 100 from 78,764 per instance
+to 6,387 with 5 GINE candidates (one twelfth) and to 588 with 2 (one 134th). The time falls
+less, from 2.8 to 0.9 ms with 5 candidates, because every step of the NumPy search has a
+fixed cost (`two_opt_candidates` gives exactly the tours of the masked search in finding 20,
+checked on 2,400 cases, but evaluates only the allowed moves). With the model's cost added,
+the pipeline with GINE lists (4.87 ms, 4.26%) is no faster than greedy with full 2-opt
+(4.77 ms, 3.46%), so at n ≤ 100 short lists from the network save no time. The work of full
+2-opt grows much faster with n than the model's: 789, 10,957 and 78,764 moves evaluated at
+n = 20, 50 and 100, about as n^2.9, against a model time that grows about as n^0.9. Lists
+may therefore pay off at larger n; this was not tested.
+
+The offline cost is labels and training. LKH takes 2.5 ms, 40 ms and 0.29 s per instance
+(median 0.22 s at n = 100), so labelling 12,000 instances takes about 0.5, 8 and 58 minutes
+on one thread. One training epoch over 10,000 instances takes 5 s at n = 20, 12 to 13 s at
+n = 50 and 26 to 34 s at n = 100 (GraphConv raw and GINE rel, about 30,000 parameters each),
+so 30 epochs take about 2.5, 6 and 13 to 17 minutes. Since a model with inv features trained
+at n = 20 works at n = 100 (finding 18), a model for n = 100 can cost about 3 minutes of
+labelling and training instead of about 75.
