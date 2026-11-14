@@ -1,0 +1,146 @@
+"""
+Data for the demo page (demo/index.html): the model, its fusion settings and a bank of
+instances with LKH tours.
+
+Example:
+    python -m demo.build_data                          # writes demo/data.js
+    python -m demo.build_data --check /tmp/ref.json    # also writes reference outputs
+    node demo/check_engine.mjs /tmp/ref.json           # compares demo/engine.js with them
+
+The demo uses one model for every size: GINE with inv features trained at n = 20 (seed 0),
+which builds the same tours as models trained at the larger sizes (finding 18). Its score
+mode and λ were tuned on the validation split of n = 20, 50 and 100 by
+experiments.generalization; the page takes those of the nearest of the three sizes.
+
+The bank holds BANK_COUNT instances for every size in BANK_SIZES: uniform points rounded to
+4 decimals (seed BANK_SEED, not used by the training, validation or test splits) and their
+LKH tours.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from config import PROJECT_ROOT
+from data.graphs import build_graph
+from data.instances import load_split, random_points
+from data.solvers import distance_matrix, solve_lkh
+from evaluate import RUNS_DIR
+from experiments.generalization import cache_path
+from heuristics.classical import farthest_insertion, greedy_edge, nearest_neighbour, two_opt
+from heuristics.scores import fused_score, prob_matrix
+from train import build_model
+
+RUN = "n20_gine_knn10_inv_h64_s0"
+TUNED_SIZES = [20, 50, 100]
+BANK_SIZES = list(range(10, 101, 10))
+BANK_COUNT = 25
+BANK_SEED = 3
+OUT = PROJECT_ROOT / "demo" / "data.js"
+
+
+def tuned_size(n: int) -> int:
+    """The tuned size whose settings the page uses for n (same rule as in index.html)."""
+    return 20 if n < 35 else 50 if n < 75 else 100
+
+
+def load_model():
+    config = json.loads((RUNS_DIR / RUN / "config.json").read_text())
+    model = build_model(config["model"], config["features"], config["hidden"])
+    model.load_state_dict(torch.load(RUNS_DIR / RUN / "model.pt"))
+    model.eval()
+    return config, model
+
+
+def export_model(model) -> dict:
+    layout, chunks, offset = [], [], 0
+    for name, tensor in model.state_dict().items():
+        if name.endswith(".eps"):
+            assert float(tensor) == 0.0, "the page assumes GINE's eps = 0"
+            continue
+        values = tensor.detach().numpy().astype("<f4").ravel()
+        layout.append([name, list(tensor.shape), offset])
+        chunks.append(values)
+        offset += values.size
+    weights = base64.b64encode(np.concatenate(chunks).tobytes()).decode("ascii")
+    return {"run": RUN, "layout": layout, "weights": weights}
+
+
+def settings() -> dict:
+    out = {}
+    for n in TUNED_SIZES:
+        with np.load(cache_path(n, RUN)) as f:
+            meta = json.loads(str(f["meta"]))
+        out[str(n)] = {"mode": meta["mode"], "lambda": meta["lambda"]}
+    return out
+
+
+def bank() -> dict:
+    out = {}
+    for n in BANK_SIZES:
+        points = np.round(random_points(BANK_COUNT, n, BANK_SEED), 4)
+        tours = [solve_lkh(p).tolist() for p in points]
+        out[str(n)] = {"points": points.tolist(), "tours": tours}
+        print(f"bank: n = {n}", flush=True)
+    return out
+
+
+def heat_of(model, points: np.ndarray) -> np.ndarray:
+    n = len(points)
+    g = build_graph(points, np.arange(n), "knn", 10, "inv")
+    with torch.no_grad():
+        probs = torch.sigmoid(model(g)).numpy()
+    return prob_matrix(n, g.edge_index.numpy(), probs).astype(np.float32)
+
+
+def reference(model, setting: dict, data_bank: dict) -> list[dict]:
+    """Python outputs for the engine check: test instances and some bank instances."""
+    cases = []
+    for n in TUNED_SIZES:
+        cases += [p for p in load_split(n, "test")["points"][:20]]
+    for n in BANK_SIZES:
+        cases += [np.array(p) for p in data_bank[str(n)]["points"][:5]]
+    out = []
+    for points in cases:
+        n = len(points)
+        dist = distance_matrix(points)
+        heat = heat_of(model, points)
+        s = setting[str(tuned_size(n))]
+        tours = {"greedy": greedy_edge(dist), "nearest": nearest_neighbour(dist),
+                 "insertion": farthest_insertion(dist),
+                 "hybrid": greedy_edge(dist, fused_score(dist, heat, s["lambda"], s["mode"]))}
+        tours |= {f"{k} + 2-opt": two_opt(dist, t) for k, t in list(tours.items())}
+        out.append({"points": points.tolist(), "heat": heat.astype(float).round(7).tolist(),
+                    "tours": {k: np.asarray(t).tolist() for k, t in tours.items()}})
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", type=Path, default=None, help="also write reference outputs here")
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+
+    _, model = load_model()
+    data = {"model": export_model(model), "settings": settings(), "bank": bank()}
+    OUT.write_text(
+        "// Generated by python -m demo.build_data. Model weights (float32, base64), fusion settings\n"
+        "// per tuned size and a bank of instances with LKH tours.\n"
+        "(function (root) {\n  const DATA = " + json.dumps(data, separators=(",", ":")) + ";\n"
+        "  if (typeof module !== \"undefined\" && module.exports) module.exports = DATA;\n"
+        "  else root.TSP_DATA = DATA;\n"
+        "})(typeof window !== \"undefined\" ? window : globalThis);\n",
+        encoding="utf-8")
+    print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
+    if args.check:
+        args.check.write_text(json.dumps(reference(model, data["settings"], data["bank"])), encoding="utf-8")
+        print(f"wrote {args.check}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Комівояжер з нейромережею</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Onest:wght@600;700&display=swap">
+<style>
+/* Layout: one control strip, two boards side by side (any two methods on the same points),
+   the result table for this instance, the mean over the bank for this size, then notes. */
+:root {
+  --paper: #F2F5F7;
+  --surface: #FFFFFF;
+  --line: #DCE3E8;
+  --line-strong: #C3CDD5;
+  --ink: #14212C;
+  --ink-2: #485866;
+  --ink-3: #66757F;
+  --band: #CBD5DC;
+  --accent: #0B6E8F;
+  --accent-wash: #DDEEF3;
+  --greedy: #B8610E;
+  --hybrid: #0B6E8F;
+  --nearest: #7448AE;
+  --insertion: #2C7A39;
+  --best: #E4F2E6;
+  --best-ink: #1F5E2A;
+  --font-display: "Onest", "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E151B; --surface: #141E27; --line: #24313C; --line-strong: #364552;
+    --ink: #E5ECF1; --ink-2: #B0BDC8; --ink-3: #8C9AA6; --band: #33424F;
+    --accent: #5BB8DA; --accent-wash: #15303C;
+    --greedy: #E59A4E; --hybrid: #5BB8DA; --nearest: #AC8CE3; --insertion: #6CC07A;
+    --best: #183323; --best-ink: #8FD6A0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E151B; --surface: #141E27; --line: #24313C; --line-strong: #364552;
+  --ink: #E5ECF1; --ink-2: #B0BDC8; --ink-3: #8C9AA6; --band: #33424F;
+  --accent: #5BB8DA; --accent-wash: #15303C;
+  --greedy: #E59A4E; --hybrid: #5BB8DA; --nearest: #AC8CE3; --insertion: #6CC07A;
+  --best: #183323; --best-ink: #8FD6A0;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.5; }
+.wrap {
+  max-width: 1320px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 40px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+p { margin: 0; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.12; letter-spacing: -0.01em; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; line-height: 1.25; }
+h3 { font-size: 15px; font-weight: 600; }
+.head { display: flex; flex-direction: column; gap: 8px; max-width: 74ch; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.lead { color: var(--ink-2); font-size: 17px; }
+.formula { font-family: var(--font-mono); font-size: .92em; white-space: nowrap; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ctl-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.ctl-label i { text-transform: none; letter-spacing: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+button, select {
+  font: inherit; font-size: 15px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px 11px; min-height: 38px; cursor: pointer;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--ink-3); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-btn { width: 38px; padding: 0; font-size: 19px; line-height: 1; }
+.sizes { display: flex; flex-wrap: wrap; gap: 4px; }
+.sizes button { min-width: 40px; padding: 6px 7px; font-family: var(--font-mono); font-size: 14px; }
+.inst { min-width: 8.5em; display: flex; flex-direction: column; line-height: 1.25; }
+.inst b { font-weight: 600; }
+.inst span { font-size: 13px; color: var(--ink-3); }
+.ctl-lam { width: 200px; max-width: 100%; }
+.lam-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+input[type="range"] { accent-color: var(--accent); width: min(180px, 100%); margin: 0; }
+.lam-out { font-family: var(--font-mono); font-size: 17px; min-width: 6ch; }
+.hint { font-size: 13px; color: var(--ink-3); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+
+/* boards */
+.boards { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .boards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.board-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; }
+.board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.board-head select { font-weight: 600; }
+.swatch { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.board-stat { font-size: 14px; color: var(--ink-2); }
+.board-stat b { color: var(--ink); font-family: var(--font-mono); font-weight: 500; font-size: 16px; }
+svg.board {
+  display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 1 / 1;
+  background: var(--paper); border-radius: 6px; touch-action: none; cursor: crosshair;
+  user-select: none; -webkit-user-select: none;
+}
+.board .frame { fill: none; stroke: var(--line-strong); stroke-width: .25; }
+.board .tick { stroke: var(--line); stroke-width: .2; }
+.board .band { stroke: var(--band); stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.board .casing { fill: none; stroke: var(--paper); stroke-linejoin: round; }
+.board .heat { stroke: var(--hybrid); stroke-linecap: round; }
+.board .tour { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.board .pt { fill: var(--ink); stroke: var(--paper); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-3); }
+.legend span { display: inline-flex; align-items: center; }
+
+/* tables */
+.tables { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 980px) { .tables { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card .sub { font-size: 14px; color: var(--ink-3); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+th { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+td.num { font-size: 14px; }
+td .best { background: var(--best); color: var(--best-ink); border-radius: 4px; padding: 1px 5px; }
+tr.ref td { color: var(--ink-2); }
+@media (max-width: 520px) {
+  th, td { padding: 6px 5px; }
+  th { white-space: normal; }
+  .col-len { display: none; }
+}
+.progress { font-size: 14px; color: var(--ink-3); min-height: 1.5em; }
+
+/* notes */
+.notes { display: grid; gap: 16px 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.note { display: flex; flex-direction: column; gap: 4px; max-width: 68ch; }
+.note p { color: var(--ink-2); font-size: 15px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.foot a { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { button, select { transition: border-color .12s, background-color .12s; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <p class="eyebrow">Демонстрація · евклідова задача комівояжера</p>
+    <h1>Жадібний алгоритм з підказкою нейромережі</h1>
+    <p class="lead">Графова нейромережа оцінює для кожного ребра ймовірність <span class="formula">p</span>, що воно належить оптимальному маршруту. Гібридний алгоритм додає ребра за зростанням оцінки <span class="formula" id="leadFormula">s = d − λ·p</span>, тож допустимий маршрут завжди будує класичний алгоритм. Усе обчислюється в браузері.</p>
+  </header>
+
+  <section class="controls" aria-label="Керування">
+    <div class="ctl">
+      <span class="ctl-label">Кількість точок <i>n</i></span>
+      <div class="sizes" id="sizes" role="group" aria-label="Кількість точок"></div>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label">Екземпляр</span>
+      <div class="row">
+        <button id="prev" class="icon-btn" type="button" aria-label="Попередній екземпляр">‹</button>
+        <div class="inst" aria-live="polite"><b id="instTitle">–</b><span id="instSub">–</span></div>
+        <button id="next" class="icon-btn" type="button" aria-label="Наступний екземпляр">›</button>
+        <button id="clear" type="button">Очистити</button>
+      </div>
+    </div>
+    <div class="ctl ctl-lam">
+      <label class="ctl-label" for="lam">Вага підказки <i>λ</i></label>
+      <div class="lam-row">
+        <input id="lam" type="range" min="0" max="10" step="1" value="0">
+        <output id="lamOut" class="lam-out" for="lam">–</output>
+      </div>
+      <span class="hint" id="lamNote">–</span>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label">Показати</span>
+      <label class="check"><input type="checkbox" id="twoOpt"> після 2-opt</label>
+      <label class="check"><input type="checkbox" id="showHeat" checked> оцінки мережі</label>
+      <label class="check"><input type="checkbox" id="showOpt" checked> оптимальний маршрут</label>
+    </div>
+  </section>
+
+  <section class="boards" aria-label="Маршрути на поточному екземплярі">
+    <figure class="board-card" id="cardA">
+      <div class="board-head"><select id="selA" aria-label="Метод на лівій панелі"></select><span class="board-stat" id="statA"></span></div>
+      <svg class="board" id="boardA" viewBox="-3 -3 106 106" role="img" aria-label="Маршрут обраного методу"></svg>
+    </figure>
+    <figure class="board-card" id="cardB">
+      <div class="board-head"><select id="selB" aria-label="Метод на правій панелі"></select><span class="board-stat" id="statB"></span></div>
+      <svg class="board" id="boardB" viewBox="-3 -3 106 106" role="img" aria-label="Маршрут обраного методу"></svg>
+    </figure>
+  </section>
+  <div class="legend" id="legend">
+    <span><i class="swatch" style="background: var(--band); height: 8px"></i>оптимальний маршрут (під лінією)</span>
+    <span><i class="swatch" style="background: linear-gradient(90deg, transparent, var(--hybrid))"></i>оцінки мережі, насиченість = <span class="formula">&nbsp;p</span></span>
+    <span>Клацніть на порожньому місці, щоб додати точку, на точці, щоб прибрати її; точки можна перетягувати. Стрілки ← → гортають екземпляри.</span>
+  </div>
+
+  <section class="tables">
+    <div class="card">
+      <h2>Цей екземпляр</h2>
+      <p class="sub" id="refNote">–</p>
+      <div class="scroll"><table id="tblInst" aria-label="Довжини і розриви на цьому екземплярі"></table></div>
+    </div>
+    <div class="card">
+      <h2 id="bankTitle">Середнє по банку</h2>
+      <p class="sub" id="bankNote">–</p>
+      <div class="scroll"><table id="tblBank" aria-label="Середні розриви по банку екземплярів"></table></div>
+      <p class="progress" id="bankProgress"></p>
+    </div>
+  </section>
+
+  <section class="notes" aria-labelledby="notesTitle">
+    <h2 id="notesTitle" style="grid-column: 1 / -1">Що тут пораховано</h2>
+    <div class="note">
+      <h3>Модель</h3>
+      <p>GINE з ознаками без напрямків (inv): відстані до трьох найближчих сусідів у вершинах, довжина ребра й ранги сусідства в ребрах, усе в одиницях середньої відстані до найближчого сусіда. Мережа працює на графі 10 найближчих сусідів. Вона навчена на екземплярах з n = 20 і будує на більших n такі самі маршрути, як моделі, навчені там (висновок 18 роботи), тому тут одна модель для всіх розмірів.</p>
+    </div>
+    <div class="note">
+      <h3>Гібридний алгоритм і λ</h3>
+      <p>Режим оцінки і λ взято з налаштування на валідаційній вибірці для n = 20, 50 і 100; для інших n використано найближчий із трьох розмірів. Повзунок змінює λ у межах тієї ж сітки, що й під час налаштування. При λ = 0 гібридний алгоритм збігається зі звичайним жадібним.</p>
+    </div>
+    <div class="note">
+      <h3>Оптимальний маршрут</h3>
+      <p>Для екземплярів з банку це маршрут LKH (10 запусків), обчислений заздалегідь, як і мітки для навчання. Для своїх точок до n = 12 оптимум знаходить точний алгоритм Гелда–Карпа. Для більших n показано найкоротший маршрут, який дає 2-opt з усіх побудов і з 20 стартів найближчого сусіда; він не обов'язково оптимальний.</p>
+    </div>
+    <div class="note">
+      <h3>Збіг з кодом роботи</h3>
+      <p>Модель і всі алгоритми перенесено з Python у JavaScript. На 110 екземплярах (n від 10 до 100) кожен метод тут будує той самий маршрут, що й код роботи, і до, і після 2-opt; оцінки мережі відрізняються не більше ніж на 2·10⁻⁶.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Олександр Женченко · Гібридний підхід до евклідової задачі комівояжера · магістерська робота</span>
+    <a href="https://github.com/WeaRD276/hybrid-euclidean-tsp" target="_blank" rel="noopener">github.com/WeaRD276/hybrid-euclidean-tsp</a>
+  </footer>
+</main>
+
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  const T = window.TSP, DATA = window.TSP_DATA;
+  const W = T.loadModel(DATA.model);
+  const SIZES = Object.keys(DATA.bank).map(Number).sort((a, b) => a - b);
+  const LAMBDAS = {
+    raw: [0, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 5, 10, 50, 1000],
+    norm: [0, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 128],
+  };
+  const METHODS = [
+    { id: "greedy", name: "Жадібний за ребрами", color: "var(--greedy)" },
+    { id: "hybrid", name: "Гібридний (з мережею)", color: "var(--hybrid)" },
+    { id: "nearest", name: "Найближчий сусід", color: "var(--nearest)" },
+    { id: "insertion", name: "Вставка найвіддаленішої", color: "var(--insertion)" },
+  ];
+  const MAX_POINTS = 150, MIN_POINTS = 5;
+  const tunedSize = (n) => (n < 35 ? 20 : n < 75 ? 50 : 100);
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 2) => x.toFixed(d);
+
+  const state = { n: 50, idx: 0, custom: false, points: null, lamIdx: null, lamFor: null };
+  let result = null;
+  const bankCache = new Map();
+
+  // ---------- solving ----------
+  function setting(n) {
+    const s = DATA.settings[String(tunedSize(n))];
+    const grid = LAMBDAS[s.mode];
+    const tunedIdx = grid.indexOf(s.lambda);
+    return { mode: s.mode, grid, tunedIdx, tuned: s.lambda };
+  }
+
+  function solve(points, lam, mode, refTour) {
+    const n = points.length;
+    const D = T.distMatrix(points);
+    const g = T.buildGraph(D, n, 10);
+    const heat = T.heatmap(g, T.gineForward(W, g));
+    const tours = {
+      greedy: T.greedyEdge(D, n),
+      hybrid: T.greedyEdge(D, n, T.fusedScore(D, n, heat, lam, mode, g.scale)),
+      nearest: T.nearestNeighbour(D, n),
+      insertion: T.farthestInsertion(D, n),
+    };
+    const improved = {};
+    for (const m of METHODS) improved[m.id] = T.twoOpt(D, n, tours[m.id]);
+    let ref, refKind;
+    if (refTour) { ref = refTour; refKind = "lkh"; }
+    else if (n <= 12) { ref = T.heldKarp(D, n); refKind = "exact"; }
+    else {
+      ref = null;
+      const starts = Object.values(improved);
+      const step = Math.max(1, Math.floor(n / 20));
+      for (let s = 0; s < n && starts.length < 24; s += step) starts.push(T.twoOpt(D, n, T.nearestNeighbour(D, n, s)));
+      let best = Infinity;
+      for (const t of starts) { const L = T.tourLength(D, n, t); if (L < best) { best = L; ref = t; } }
+      refKind = "best";
+    }
+    const refLen = T.tourLength(D, n, ref);
+    const len = {}, len2 = {};
+    for (const m of METHODS) { len[m.id] = T.tourLength(D, n, tours[m.id]); len2[m.id] = T.tourLength(D, n, improved[m.id]); }
+    return { n, D, g, heat, tours, improved, ref, refKind, refLen, len, len2 };
+  }
+
+  const gap = (L, ref) => 100 * (L / ref - 1);
+
+  // ---------- drawing ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const sx = (p) => p[0] * 100, sy = (p) => 100 - p[1] * 100;
+  function el(name, attrs) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function polyPoints(points, tour) {
+    return tour.map((i) => `${sx(points[i]).toFixed(2)},${sy(points[i]).toFixed(2)}`).join(" ");
+  }
+  function drawBoard(svg, methodId) {
+    svg.replaceChildren();
+    const pts = state.points, n = pts.length;
+    svg.append(el("rect", { class: "frame", x: 0, y: 0, width: 100, height: 100 }));
+    for (let t = 1; t < 10; t++) {
+      svg.append(el("line", { class: "tick", x1: t * 10, y1: 0, x2: t * 10, y2: 100 }));
+      svg.append(el("line", { class: "tick", x1: 0, y1: t * 10, x2: 100, y2: t * 10 }));
+    }
+    const r = n > 60 ? 0.9 : n > 25 ? 1.2 : 1.6;
+    const lw = n > 60 ? 0.55 : 0.75;
+    if (result && n >= MIN_POINTS) {
+      if ($("showOpt").checked) svg.append(el("polygon", { class: "band", points: polyPoints(pts, result.ref), "stroke-width": lw * 4.2, fill: "none" }));
+      if ($("showHeat").checked && methodId === "hybrid") {
+        const H = result.heat;
+        const g = el("g", {});
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          const p = H[i * n + j];
+          if (p < 0.05) continue;
+          g.append(el("line", { class: "heat", x1: sx(pts[i]), y1: sy(pts[i]), x2: sx(pts[j]), y2: sy(pts[j]), "stroke-width": lw * 1.9, "stroke-opacity": (0.05 + 0.45 * p).toFixed(3) }));
+        }
+        svg.append(g);
+      }
+      const tour = ($("twoOpt").checked ? result.improved : result.tours)[methodId];
+      const color = METHODS.find((m) => m.id === methodId).color;
+      svg.append(el("polygon", { class: "casing", points: polyPoints(pts, tour), "stroke-width": lw * 2.8 }));
+      svg.append(el("polygon", { class: "tour", points: polyPoints(pts, tour), stroke: color, "stroke-width": lw }));
+    }
+    pts.forEach((p, i) => svg.append(el("circle", { class: "pt", cx: sx(p), cy: sy(p), r, "stroke-width": r * 0.45, "data-i": i })));
+  }
+
+  function statText(methodId) {
+    if (!result || state.points.length < MIN_POINTS) return "";
+    const after = $("twoOpt").checked;
+    const L = (after ? result.len2 : result.len)[methodId];
+    return `довжина <b>${fmt(L, 3)}</b> · розрив <b>${fmt(gap(L, result.refLen))} %</b>`;
+  }
+
+  function refName(kind) {
+    return kind === "lkh" ? "Оптимальний (LKH)" : kind === "exact" ? "Оптимальний (Гелд–Карп)" : "Найкращий знайдений";
+  }
+
+  function renderTables() {
+    const tbl = $("tblInst");
+    if (!result || state.points.length < MIN_POINTS) {
+      tbl.innerHTML = "";
+      $("refNote").textContent = `Додайте щонайменше ${MIN_POINTS} точок.`;
+      return;
+    }
+    const R = result;
+    const g1 = METHODS.map((m) => gap(R.len[m.id], R.refLen)), g2 = METHODS.map((m) => gap(R.len2[m.id], R.refLen));
+    const b1 = Math.min(...g1), b2 = Math.min(...g2);
+    const cell = (v, best) => `<td class="num">${Math.abs(v - best) < 1e-9 ? `<span class="best">${fmt(v)}</span>` : fmt(v)}</td>`;
+    let html = "<thead><tr><th>Метод</th><th class='col-len'>Довжина</th><th>Розрив, %</th><th>Після 2-opt, %</th></tr></thead><tbody>";
+    html += `<tr class="ref"><td>${refName(R.refKind)}</td><td class="num col-len">${fmt(R.refLen, 3)}</td><td class="num">0.00</td><td class="num"></td></tr>`;
+    METHODS.forEach((m, k) => {
+      html += `<tr><td><i class="swatch" style="background:${m.color}"></i>${m.name}</td><td class="num col-len">${fmt(R.len[m.id], 3)}</td>${cell(g1[k], b1)}${cell(g2[k], b2)}</tr>`;
+    });
+    tbl.innerHTML = html + "</tbody>";
+    $("refNote").textContent = R.refKind === "lkh"
+      ? "Розрив рахується від маршруту LKH, обчисленого заздалегідь."
+      : R.refKind === "exact"
+        ? "Розрив рахується від точного оптимуму (алгоритм Гелда–Карпа)."
+        : "Розрив рахується від найкоротшого знайденого маршруту; він не обов'язково оптимальний.";
+  }
+
+  // ---------- bank means ----------
+  function bankKey(n, lamIdx) { return `${n}:${lamIdx}`; }
+  let bankJob = 0;
+  function renderBank() {
+    const n = state.n, s = setting(n), lamIdx = state.lamIdx;
+    const lam = s.grid[lamIdx];
+    $("bankTitle").textContent = `Середнє на ${DATA.bank[n].points.length} екземплярах з n = ${n}`;
+    $("bankNote").textContent = `Екземпляри з банку цієї сторінки, розрив від маршрутів LKH, λ = ${lam}.`;
+    const key = bankKey(n, lamIdx);
+    if (bankCache.has(key)) { drawBank(bankCache.get(key)); return; }
+    $("tblBank").innerHTML = "";
+    const job = ++bankJob, bank = DATA.bank[n];
+    const acc = { len: {}, len2: {} };
+    for (const m of METHODS) { acc.len[m.id] = []; acc.len2[m.id] = []; }
+    let i = 0;
+    const stepFn = () => {
+      if (job !== bankJob) return;
+      const t0 = performance.now();
+      while (i < bank.points.length && performance.now() - t0 < 30) {
+        const R = solve(bank.points[i], lam, s.mode, bank.tours[i]);
+        for (const m of METHODS) { acc.len[m.id].push(gap(R.len[m.id], R.refLen)); acc.len2[m.id].push(gap(R.len2[m.id], R.refLen)); }
+        i++;
+      }
+      $("bankProgress").textContent = i < bank.points.length ? `Рахую: ${i} з ${bank.points.length}` : "";
+      if (i < bank.points.length) setTimeout(stepFn, 0);
+      else { bankCache.set(key, acc); drawBank(acc); }
+    };
+    stepFn();
+  }
+  function drawBank(acc) {
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const g1 = METHODS.map((m) => mean(acc.len[m.id])), g2 = METHODS.map((m) => mean(acc.len2[m.id]));
+    const b1 = Math.min(...g1), b2 = Math.min(...g2);
+    const cell = (v, best) => `<td class="num">${Math.abs(v - best) < 1e-9 ? `<span class="best">${fmt(v)}</span>` : fmt(v)}</td>`;
+    let html = "<thead><tr><th>Метод</th><th>Розрив, %</th><th>Після 2-opt, %</th></tr></thead><tbody>";
+    METHODS.forEach((m, k) => { html += `<tr><td><i class="swatch" style="background:${m.color}"></i>${m.name}</td>${cell(g1[k], b1)}${cell(g2[k], b2)}</tr>`; });
+    $("tblBank").innerHTML = html + "</tbody>";
+    $("bankProgress").textContent = "";
+  }
+
+  // ---------- state changes ----------
+  function recompute() {
+    const pts = state.points, n = pts.length;
+    if (n < MIN_POINTS) { result = null; return; }
+    const s = setting(n);
+    if (state.lamFor !== tunedSize(n) || state.lamIdx == null || state.lamIdx >= s.grid.length) {
+      state.lamIdx = s.tunedIdx;
+      state.lamFor = tunedSize(n);
+    }
+    const ref = state.custom ? null : DATA.bank[state.n].tours[state.idx];
+    result = solve(pts, s.grid[state.lamIdx], s.mode, ref);
+  }
+
+  function render() {
+    const n = state.points.length;
+    document.querySelectorAll("#sizes button").forEach((b) => b.setAttribute("aria-pressed", String(!state.custom && Number(b.dataset.n) === state.n)));
+    const count = DATA.bank[state.n].points.length;
+    $("instTitle").textContent = state.custom ? `Свої точки, n = ${n}` : `Екземпляр ${state.idx + 1} з ${count}`;
+    $("instSub").textContent = state.custom ? `змінено з банку n = ${state.n}` : `банк, n = ${state.n}`;
+    $("prev").disabled = $("next").disabled = false;
+    if (n >= MIN_POINTS) {
+      const s = setting(n);
+      const lam = s.grid[state.lamIdx];
+      $("lam").max = String(s.grid.length - 1);
+      $("lam").value = String(state.lamIdx);
+      $("lamOut").textContent = `λ = ${lam}`;
+      $("lamNote").textContent = lam === 0
+        ? "λ = 0: звичайний жадібний алгоритм"
+        : state.lamIdx === s.tunedIdx ? `налаштоване для n = ${tunedSize(n)}` : `налаштоване для n = ${tunedSize(n)}: λ = ${s.tuned}`;
+      $("leadFormula").textContent = s.mode === "norm" ? "s = d / d̄ − λ·p" : "s = d − λ·p";
+    }
+    for (const [sel, board, stat] of [["selA", "boardA", "statA"], ["selB", "boardB", "statB"]]) {
+      drawBoard($(board), $(sel).value);
+      $(stat).innerHTML = statText($(sel).value);
+    }
+    renderTables();
+    if (!state.custom) renderBank();
+  }
+
+  function loadBank(n, idx) {
+    state.n = n;
+    state.idx = (idx + DATA.bank[n].points.length) % DATA.bank[n].points.length;
+    state.custom = false;
+    state.points = DATA.bank[n].points[state.idx].map((p) => p.slice());
+    recompute();
+    render();
+  }
+
+  function editPoints(fn) {
+    if (!state.custom) state.custom = true;
+    fn(state.points);
+    recompute();
+    render();
+  }
+
+  // ---------- controls ----------
+  for (const n of SIZES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = String(n);
+    b.dataset.n = String(n);
+    b.addEventListener("click", () => loadBank(n, 0));
+    $("sizes").append(b);
+  }
+  for (const id of ["selA", "selB"]) {
+    for (const m of METHODS) {
+      const o = document.createElement("option");
+      o.value = m.id;
+      o.textContent = m.name;
+      $(id).append(o);
+    }
+  }
+  $("selA").value = "greedy";
+  $("selB").value = "hybrid";
+  $("selA").addEventListener("change", render);
+  $("selB").addEventListener("change", render);
+  $("prev").addEventListener("click", () => loadBank(state.n, state.custom ? state.idx : state.idx - 1));
+  $("next").addEventListener("click", () => loadBank(state.n, state.custom ? state.idx : state.idx + 1));
+  $("clear").addEventListener("click", () => editPoints((pts) => pts.splice(0, pts.length)));
+  $("lam").addEventListener("input", () => {
+    state.lamIdx = Number($("lam").value);
+    recompute();
+    render();
+  });
+  for (const id of ["twoOpt", "showHeat", "showOpt"]) $(id).addEventListener("change", render);
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, select, textarea")) return;
+    if (e.key === "ArrowLeft") $("prev").click();
+    if (e.key === "ArrowRight") $("next").click();
+  });
+
+  // points: click to add or remove, drag to move
+  function toUnit(svg, ev) {
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.min(1, Math.max(0, p.x / 100)), Math.min(1, Math.max(0, 1 - p.y / 100))];
+  }
+  for (const id of ["boardA", "boardB"]) {
+    const svg = $(id);
+    let drag = null;
+    svg.addEventListener("pointerdown", (ev) => {
+      const target = ev.target.closest("circle.pt");
+      if (target) {
+        drag = { i: Number(target.dataset.i), moved: false, x: ev.clientX, y: ev.clientY };
+        svg.setPointerCapture(ev.pointerId);
+      } else if (state.points.length < MAX_POINTS) {
+        const p = toUnit(svg, ev);
+        editPoints((pts) => pts.push(p));
+      }
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 4) return;
+      drag.moved = true;
+      const p = toUnit(svg, ev);
+      if (!state.custom) state.custom = true;
+      state.points[drag.i] = p;
+      // while dragging, only redraw the points; solve again on release
+      result = null;
+      for (const b of ["boardA", "boardB"]) drawBoard($(b), $(b === "boardA" ? "selA" : "selB").value);
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (d.moved) editPoints(() => {});
+      else editPoints((pts) => pts.splice(d.i, 1));
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
+  }
+
+  loadBank(50, 0);
+})();
+</script>
+</body>
+</html>
