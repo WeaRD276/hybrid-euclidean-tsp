@@ -1,104 +1,108 @@
-# tsp-edge-gnn
+# Гібридний підхід до задачі комівояжера на основі прогнозування важливості ребер
 
-Hybrid approach for the Traveling Salesman Problem using Graph Neural Networks.
+**Українська** · [English](README.en.md)
 
-Instead of predicting the whole route directly, the model predicts which graph edges are likely to belong to the optimal tour.  
-These predictions are then combined with a classical greedy heuristic to construct the final route.
+Маршрут тут будує не нейронна мережа, а класичний жадібний алгоритм. Графова нейронна мережа
+лише оцінює для кожного ребра ймовірність того, що воно належить оптимальному маршруту, і
+алгоритм враховує ці оцінки, коли вибирає ребра.
 
-The project explores a simple and interpretable alternative to end-to-end neural TSP solvers using:
-- PyTorch
-- PyTorch Geometric
-- Graph Neural Networks
-- hybrid optimization methods
+Код написано на Python з використанням PyTorch і PyTorch Geometric.
 
-## Thesis pipeline
+## Як відтворити експерименти
 
-The thesis experiments use three entry points. They replace the coursework scripts in
-`training/` and `experiments/`, which are kept for reference.
+Команди нижче відтворюють усі експерименти роботи по порядку. Кроки 1–3 основні:
+згенерувати екземпляри, навчити модель і оцінити її. Кроки 4–9 будують додаткові таблиці й
+рисунки: кроки 5 і 6 працюють лише з таблицями, які вже є в теці `results/`, решта потребує
+навчених моделей.
 
 ```bash
 pip install -r requirements.txt
 
-# 1. Instances: uniform points + LKH reference tours (LKH matches exact Held-Karp at n <= 12)
+# 1. Екземпляри: рівномірно розподілені точки та еталонні маршрути LKH
+#    (при n <= 12 LKH збігається з точним алгоритмом Гелда–Карпа)
 python -m data.instances --n 10 20 --train 10000 --val 1000 --test 1000
 
-# 2. Train an edge classifier (graph: complete or knn)
+# 2. Навчання класифікатора ребер (граф: complete — повний, knn — k найближчих сусідів)
 python train.py --n 20 --model graphconv --graph knn --k 10 --seed 0
 
-# 3. Evaluate every trained run for a size against classical baselines
+# 3. Оцінювання всіх навчених моделей одного розміру порівняно з класичними методами
 python evaluate.py --n 20
 
-# 4. Hybridization mechanisms (pruning, candidate-list 2-opt) for the runs of one size
+# 4. Механізми гібридизації (відсікання ребер, 2-opt зі списками кандидатів) для моделей одного розміру
 python -m experiments.mechanisms --n 50 --runs "graphconv_knn10_h64_s*"
 
-# 5. Edge metrics vs tour quality (Spearman), from the committed tables: results/edge_vs_tour.md, .csv
+# 5. Метрики ребер і якість маршрутів (кореляція Спірмена) за таблицями з репозиторію:
+#    results/edge_vs_tour.md, .csv
 python -m experiments.edge_vs_tour
 
-# 6. Thesis figures (vector PDF) from the committed tables: results/figures/
+# 6. Рисунки (векторні PDF) за таблицями з репозиторію: results/figures/
 python -m experiments.make_figures
 
-# 7. Other input features and the edge-aware model (GINE); tables go to results/features/n_<N>/
+# 7. Інші набори ознак і модель, що використовує ознаки ребер (GINE);
+#    таблиці записуються в results/features/n_<N>/
 python train.py --n 100 --model gine --graph knn --k 10 --features rel --seed 0
 python evaluate.py --n 100 --runs "g[ri]*_knn10*" --out results/features/n_100
 python -m experiments.mechanisms --n 100 --runs "gine_knn10_rel_h64_s*" --out results/features/n_100
 
-# 8. Generalisation across sizes: every run trained at one size is tested at all of them;
-#    tables go to results/generalization/
+# 8. Перенесення між розмірами: кожну модель, навчену на одному розмірі, перевіряють на всіх;
+#    таблиці записуються в results/generalization/
 python -m experiments.generalization --sizes 20 50 100 --runs "g[ri]*_knn10*" --workers 4
 
-# 9. Running time of every step on one CPU thread (needs the runs and the cache of step 8);
-#    tables go to results/timing/
+# 9. Час роботи кожного кроку на одному потоці процесора (потрібні навчені моделі і кеш кроку 8);
+#    таблиці записуються в results/timing/
 python -m experiments.timing --sizes 20 50 100 --instances 200 --train-epoch
 
-# Tests
+# Тести
 python -m pytest tests
 ```
 
-`evaluate.py` picks the fusion weight λ and the score mode on the validation split and
-applies them once to the test split. Results go to `results/n_<N>/` and are committed:
+`evaluate.py` добирає вагу мережі λ і варіант формули оцінки на валідаційній вибірці та
+один раз застосовує їх до тестової. Результати записуються в `results/n_<N>/` і зберігаються
+в репозиторії:
 
-- `results.md`: tour gaps with bootstrap CIs, per-instance win/tie/loss and Wilcoxon tests,
-  plus edge metrics (AP, P@n, R@k, length ratio, F1).
-- `tours.csv`, `edges.csv`, `lambda_sweep.csv`: the same numbers for plots.
+- `results.md`: розриви маршрутів (відхилення від оптимальної довжини) з довірчими
+  інтервалами, кількість перемог, нічиїх і поразок на окремих екземплярах, результати
+  критерію Вілкоксона, а також метрики ребер (AP, P@n, R@k, відношення довжин, F1).
+- `tours.csv`, `edges.csv`, `lambda_sweep.csv`: ті самі числа для побудови графіків.
 
-Score modes for the hybrid greedy (`heuristics/scores.py`):
+Варіанти формули комбінованої оцінки для гібридного жадібного алгоритму
+(`heuristics/scores.py`):
 
-- `raw`: `d − λ·p`, the coursework formula.
-- `norm`: `d / mean_nn_dist − λ·p`, so λ means the same thing at every n.
+- `raw`: `d − λ·p`, базова формула.
+- `norm`: `d / s − λ·p`, де s — середня відстань до найближчого сусіда, тож λ має
+  однаковий зміст за будь-якого n.
 
-p(u,v) and p(v,u) are averaged before scoring.
+Перед обчисленням оцінки p(u,v) і p(v,u) усереднюються.
 
-Feature sets (`--features`, defined in `data/graphs.py`; s is the instance's mean
-nearest-neighbour distance):
+Набори ознак (`--features`, визначені в `data/graphs.py`; s — середня відстань до
+найближчого сусіда в екземплярі):
 
-| name | node features | edge features | does not change under |
-| --- | --- | --- | --- |
-| `raw` (default) | x, y | dx, dy, d | |
-| `scaled` | x, y | dx/s, dy/s, d/s | rescaling (edge features only) |
-| `rel_noranks` | distances to the 3 nearest neighbours, / s | dx/s, dy/s, d/s | shift, rescaling |
-| `rel` | as above | dx/s, dy/s, d/s, 1/rank_i(j), 1/rank_j(i) | shift, rescaling |
-| `inv` | as above | d/s, 1/rank_i(j), 1/rank_j(i) | shift, rescaling, rotation, reflection |
+| `--features` | набір ознак | ознаки вершин | ознаки ребер | не змінюються при |
+| --- | --- | --- | --- | --- |
+| `raw` (типово) | абсолютні | x, y | dx, dy, d | |
+| `scaled` | масштабовані | x, y | dx/s, dy/s, d/s | масштабуванні (лише ознаки ребер) |
+| `rel_noranks` | відносні без рангів | відстані до 3 найближчих сусідів, поділені на s | dx/s, dy/s, d/s | зсуві, масштабуванні |
+| `rel` | відносні | так само | dx/s, dy/s, d/s, 1/rank_i(j), 1/rank_j(i) | зсуві, масштабуванні |
+| `inv` | інваріантні | так само | d/s, 1/rank_i(j), 1/rank_j(i) | зсуві, масштабуванні, повороті, віддзеркаленні |
 
-Models (`--model`): `graphconv` and `gat` use the edge features only in the final edge MLP;
-`gatv2e` and `gine` also use them in every message-passing layer.
+Кожна навчена модель зберігається в теці `outputs/runs/<назва>/` з файлами `config.json`,
+`history.csv`, `model.pt` і `heatmaps.npz`. Для оцінювання потрібні лише `config.json` і
+`model.pt`: `evaluate.py` відновлює відсутній `heatmaps.npz` за моделлю, а
+`experiments/generalization.py` застосовує модель до інших розмірів.
 
-A finished run is the folder `outputs/runs/<name>/` with `config.json`, `history.csv`,
-`model.pt` and `heatmaps.npz`. Only `config.json` and `model.pt` are needed to evaluate it:
-`evaluate.py` rebuilds a missing `heatmaps.npz` from the model, and
-`experiments/generalization.py` applies the model to the other sizes.
+## Демонстраційна сторінка
 
-## Demo page
+`demo/index.html` запускає гібридний жадібний алгоритм у браузері: файл достатньо відкрити,
+сервер чи Python не потрібні. Сторінка показує поруч два будь-які методи на тих самих точках
+(жадібний за ребрами, гібридний, найближчий сусід, вставка найвіддаленішої вершини, кожен з
+2-opt або без нього), карту оцінок мережі й оптимальний маршрут, розриви на цьому екземплярі
+та середнє по 25 екземплярах того самого розміру. Точки можна додавати, видаляти й
+перетягувати.
 
-`demo/index.html` runs the hybrid greedy in the browser: open the file directly, no server
-or Python needed. It shows any two methods side by side on the same points (greedy edge,
-hybrid, nearest neighbour, farthest insertion, each with or without 2-opt), the network's
-heatmap and the optimal tour, the gaps on this instance and the mean over 25 instances of
-the same size. Points can be added, removed and dragged.
-
-- `demo/engine.js`: the GINE forward pass and the heuristics, ported from the Python code.
-- `demo/data.js`: generated by `python -m demo.build_data`. It holds the weights of
-  `n20_gine_knn10_inv_h64_s0`, the score mode and λ tuned for n = 20, 50 and 100, and
-  25 instances with LKH tours for every n from 10 to 100.
-- `python -m demo.build_data --check ref.json` then `node demo/check_engine.mjs ref.json`
-  compares the page's code with the Python code on 110 instances: every method builds the
-  same tour, and the heatmaps differ by at most 2·10⁻⁶.
+- `demo/engine.js`: прямий прохід моделі GINE та евристики, перенесені з коду на Python.
+- `demo/data.js`: створюється командою `python -m demo.build_data`. Містить ваги моделі
+  `n20_gine_knn10_inv_h64_s0`, варіант формули й λ, налаштовані для n = 20, 50 і 100, а
+  також по 25 екземплярів з маршрутами LKH для кожного n від 10 до 100.
+- `python -m demo.build_data --check ref.json`, а потім `node demo/check_engine.mjs ref.json`
+  порівнюють код сторінки з кодом на Python на 110 екземплярах: кожен метод будує той самий
+  маршрут, а карти оцінок відрізняються не більше ніж на 2·10⁻⁶.

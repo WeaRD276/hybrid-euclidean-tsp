@@ -156,7 +156,7 @@ tr.ref td { color: var(--ink-2); }
   <header class="head">
     <p class="eyebrow">Демонстрація · евклідова задача комівояжера</p>
     <h1>Жадібний алгоритм з підказкою нейромережі</h1>
-    <p class="lead">Графова нейромережа оцінює для кожного ребра ймовірність <span class="formula">p</span>, що воно належить оптимальному маршруту. Гібридний алгоритм додає ребра за зростанням оцінки <span class="formula" id="leadFormula">s = d − λ·p</span>, тож допустимий маршрут завжди будує класичний алгоритм. Усе обчислюється в браузері.</p>
+    <p class="lead">Графова нейромережа оцінює для кожного ребра ймовірність <span class="formula">p</span>, що воно належить оптимальному маршруту. Гібридний алгоритм додає ребра за зростанням оцінки <span class="formula" id="leadFormula">c = d − λ·p</span>, тож допустимий маршрут завжди будує класичний алгоритм. Усе обчислюється в браузері.</p>
   </header>
 
   <section class="controls" aria-label="Керування">
@@ -212,9 +212,9 @@ tr.ref td { color: var(--ink-2); }
       <div class="scroll"><table id="tblInst" aria-label="Довжини і розриви на цьому екземплярі"></table></div>
     </div>
     <div class="card">
-      <h2 id="bankTitle">Середнє по банку</h2>
+      <h2 id="bankTitle">Середнє по екземплярах</h2>
       <p class="sub" id="bankNote">–</p>
-      <div class="scroll"><table id="tblBank" aria-label="Середні розриви по банку екземплярів"></table></div>
+      <div class="scroll"><table id="tblBank" aria-label="Середні розриви на підготовлених екземплярах"></table></div>
       <p class="progress" id="bankProgress"></p>
     </div>
   </section>
@@ -223,15 +223,15 @@ tr.ref td { color: var(--ink-2); }
     <h2 id="notesTitle" style="grid-column: 1 / -1">Що тут пораховано</h2>
     <div class="note">
       <h3>Модель</h3>
-      <p>GINE з ознаками без напрямків (inv): відстані до трьох найближчих сусідів у вершинах, довжина ребра й ранги сусідства в ребрах, усе в одиницях середньої відстані до найближчого сусіда. Мережа працює на графі 10 найближчих сусідів. Вона навчена на екземплярах з n = 20 і будує на більших n такі самі маршрути, як моделі, навчені там (висновок 18 роботи), тому тут одна модель для всіх розмірів.</p>
+      <p>GINE з інваріантними ознаками (без напрямків): відстані до трьох найближчих сусідів у вершинах, довжина ребра й ранги сусідства в ребрах, усе в одиницях середньої відстані до найближчого сусіда. Мережа працює на графі 10 найближчих сусідів. Вона навчена на екземплярах з n = 20 і будує на більших n такі самі маршрути, як моделі, навчені там, тому тут одна модель для всіх розмірів.</p>
     </div>
     <div class="note">
       <h3>Гібридний алгоритм і λ</h3>
-      <p>Режим оцінки і λ взято з налаштування на валідаційній вибірці для n = 20, 50 і 100; для інших n використано найближчий із трьох розмірів. Повзунок змінює λ у межах тієї ж сітки, що й під час налаштування. При λ = 0 гібридний алгоритм збігається зі звичайним жадібним.</p>
+      <p>Варіант формули (c = d − λ·p або c = d / s − λ·p, де s — середня відстань до найближчого сусіда) і λ взято з налаштування на валідаційній вибірці для n = 20, 50 і 100; для інших n використано найближчий із трьох розмірів. Повзунок змінює λ у межах тієї ж сітки, що й під час налаштування. При λ = 0 гібридний алгоритм збігається зі звичайним жадібним.</p>
     </div>
     <div class="note">
       <h3>Оптимальний маршрут</h3>
-      <p>Для екземплярів з банку це маршрут LKH (10 запусків), обчислений заздалегідь, як і мітки для навчання. Для своїх точок до n = 12 оптимум знаходить точний алгоритм Гелда–Карпа. Для більших n показано найкоротший маршрут, який дає 2-opt з усіх побудов і з 20 стартів найближчого сусіда; він не обов'язково оптимальний.</p>
+      <p>Для екземплярів це маршрут LKH (10 запусків), обчислений заздалегідь, як і мітки для навчання. Для своїх точок до n = 12 оптимум знаходить точний алгоритм Гелда–Карпа. Для більших n показано найкоротший маршрут, який дає 2-opt з усіх побудов і з 20 стартів найближчого сусіда; він не обов'язково оптимальний.</p>
     </div>
     <div class="note">
       <h3>Збіг з кодом роботи</h3>
@@ -239,10 +239,12 @@ tr.ref td { color: var(--ink-2); }
     </div>
   </section>
 
+<!--
   <footer class="foot">
-    <span>Олександр Женченко · Гібридний підхід до евклідової задачі комівояжера · магістерська робота</span>
+    <span>Олександр Женченко · магістерська робота «Використання нейронної мережі для розв'язування комбінаторних задач»</span>
     <a href="https://github.com/WeaRD276/hybrid-euclidean-tsp" target="_blank" rel="noopener">github.com/WeaRD276/hybrid-euclidean-tsp</a>
   </footer>
+-->
 </main>
 
 <script src="engine.js"></script>
@@ -396,7 +398,7 @@ tr.ref td { color: var(--ink-2); }
     const n = state.n, s = setting(n), lamIdx = state.lamIdx;
     const lam = s.grid[lamIdx];
     $("bankTitle").textContent = `Середнє на ${DATA.bank[n].points.length} екземплярах з n = ${n}`;
-    $("bankNote").textContent = `Екземпляри з банку цієї сторінки, розрив від маршрутів LKH, λ = ${lam}.`;
+    $("bankNote").textContent = `Розрив рахується від маршрутів LKH, обчислених заздалегідь; λ = ${lam}.`;
     const key = bankKey(n, lamIdx);
     if (bankCache.has(key)) { drawBank(bankCache.get(key)); return; }
     $("tblBank").innerHTML = "";
@@ -447,7 +449,7 @@ tr.ref td { color: var(--ink-2); }
     document.querySelectorAll("#sizes button").forEach((b) => b.setAttribute("aria-pressed", String(!state.custom && Number(b.dataset.n) === state.n)));
     const count = DATA.bank[state.n].points.length;
     $("instTitle").textContent = state.custom ? `Свої точки, n = ${n}` : `Екземпляр ${state.idx + 1} з ${count}`;
-    $("instSub").textContent = state.custom ? `змінено з банку n = ${state.n}` : `банк, n = ${state.n}`;
+    $("instSub").textContent = state.custom ? `на основі екземпляра з n = ${state.n}` : `n = ${state.n}, з маршрутом LKH`;
     $("prev").disabled = $("next").disabled = false;
     if (n >= MIN_POINTS) {
       const s = setting(n);
@@ -458,7 +460,7 @@ tr.ref td { color: var(--ink-2); }
       $("lamNote").textContent = lam === 0
         ? "λ = 0: звичайний жадібний алгоритм"
         : state.lamIdx === s.tunedIdx ? `налаштоване для n = ${tunedSize(n)}` : `налаштоване для n = ${tunedSize(n)}: λ = ${s.tuned}`;
-      $("leadFormula").textContent = s.mode === "norm" ? "s = d / d̄ − λ·p" : "s = d − λ·p";
+      $("leadFormula").textContent = s.mode === "norm" ? "c = d / s − λ·p" : "c = d − λ·p";
     }
     for (const [sel, board, stat] of [["selA", "boardA", "statA"], ["selB", "boardB", "statB"]]) {
       drawBoard($(board), $(sel).value);
